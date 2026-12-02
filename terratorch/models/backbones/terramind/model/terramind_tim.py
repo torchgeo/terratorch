@@ -477,7 +477,7 @@ class TerraMindTiM(nn.Module):
 
         if self.training and self.modality_drop_rate:
             # Drop random modalities during training
-            for key in random.sample(d_mod, k=len(d) - 1):
+            for key in random.sample(d_mod, k=len(d_mod) - 1):
                 if random.random() < self.modality_drop_rate:
                     _ = d.pop(key)
 
@@ -515,7 +515,7 @@ class TerraMindTiM(nn.Module):
                 # Remove register tokens
                 x = x[:, self.num_register_tokens :]
             x = torch.split(x, num_tokens, dim=1)  # Split tokens by modality
-            x = [m for m, keep in zip(x, image_mod) if keep]  # Drop sequence modalities
+            x = [m for m, keep in zip(x, image_mod, strict=False) if keep]  # Drop sequence modalities
             x = torch.stack(x, dim=1)  # (B, M, N, D)
             return x
 
