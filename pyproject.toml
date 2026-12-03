@@ -7,7 +7,7 @@ include = ["terratorch*"]
 
 [project]
 name = "terratorch"
-version = "v1.2.14"
+version = "v1.2.15"
 description = "TerraTorch - The geospatial foundation model fine-tuning toolkit"
 license = "Apache-2.0 AND MIT"
 license-files = ["LICENSE", "MIT_FILES.txt"]
@@ -55,7 +55,7 @@ dependencies = [
   "geopandas",
   "lightly==1.5.22",
   "h5py",
-  "lightning>=2.6.0",
+  "lightning>=2.6.6",
   "segmentation-models-pytorch>=0.5.0",
   "jsonargparse>=4.40.0",
   "torchgeo>=0.10,<0.11",
