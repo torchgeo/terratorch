@@ -11,13 +11,13 @@
   "devDependencies": {
     "vite": "^6.4.4",
     "vite-plugin-pwa": "^1.0.3",
-    "workbox-precaching": "^7.3.0"
+    "workbox-precaching": "^7.4.1"
   },
   "dependencies": {
-    "@carbon/icon-helpers": "^10.66.0",
-    "@carbon/icons": "^11.52.0",
-    "@carbon/styles": "^1.69.0",
-    "@carbon/web-components": "^2.17.0",
-    "sass": "^1.80.4"
+    "@carbon/icon-helpers": "^10.85.0",
+    "@carbon/icons": "^11.92.0",
+    "@carbon/styles": "^1.120.0",
+    "@carbon/web-components": "^2.68.0",
+    "sass": "^1.108.2"
   }
 }
