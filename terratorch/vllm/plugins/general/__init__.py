@@ -1,3 +1,4 @@
+import importlib.util
 import os
 
 from vllm.model_executor.models.registry import ModelRegistry
@@ -21,15 +22,45 @@ def _skip_token_validation_for_terratorch_renderer(logger):
     TerratorchRenderer.validate_token_ids = lambda self, token_ids, *, parameter=None: None
     logger.info("Disabled token id validation for the Terratorch renderer")
 
+def _ensure_nonzero_vocab_size(logger):
+    """Report a vocab size of at least 1 for Terratorch models.
+
+    Terratorch models have no vocabulary, so vLLM derives a vocab size of 0 from
+    their config. Model Runner V2 (the only runner in vLLM >= 0.34) uses the vocab
+    size as a divisor/modulus during KV cache setup and warmup, which fails with
+    "ZeroDivisionError: integer division or modulo by zero". Token ids are
+    meaningless for these models, so a vocab size of 1 is harmless.
+    """
+    try:
+        from vllm.transformers_utils.model_arch_config_convertor import (
+            TerratorchModelArchConfigConvertor,
+        )
+    except ImportError:
+        return
+
+    original = TerratorchModelArchConfigConvertor.get_vocab_size
+    if getattr(original, "_terratorch_patched", False):
+        return
+
+    def get_vocab_size(self) -> int:
+        return max(1, original(self))
+
+    get_vocab_size._terratorch_patched = True
+    TerratorchModelArchConfigConvertor.get_vocab_size = get_vocab_size
+    logger.info("Terratorch: reporting a minimum vocab size of 1 for Terratorch models")
+
+
 def register_terratorch_fix():
     logger = init_logger(__name__)
 
-        # vLLM >= 0.31.0 defaults to Model Runner V2, whose pooling runner rejects
+    # vLLM >= 0.31.0 defaults to Model Runner V2, whose pooling runner rejects
     # the "plugin" task that Terratorch models select, so every engine fails at
     # startup. vLLM has no per-model hook for choosing the runner, so default to
     # V1 here; this runs before the config is built. An explicit user setting
-    # always wins.
-    if "VLLM_USE_V2_MODEL_RUNNER" not in os.environ:
+    # always wins. Newer vLLM versions have removed Model Runner V1 (and reject
+    # VLLM_USE_V2_MODEL_RUNNER=0), so the default is only applied when V1 exists.
+    has_v1_runner = importlib.util.find_spec("vllm.v1.worker.gpu_model_runner") is not None
+    if has_v1_runner and "VLLM_USE_V2_MODEL_RUNNER" not in os.environ:
         os.environ["VLLM_USE_V2_MODEL_RUNNER"] = "0"
         logger.info(
             "Terratorch: defaulting VLLM_USE_V2_MODEL_RUNNER=0 because Model Runner V2 "
@@ -50,3 +81,4 @@ def register_terratorch_fix():
         raise
 
     _skip_token_validation_for_terratorch_renderer(logger)
+    _ensure_nonzero_vocab_size(logger)
