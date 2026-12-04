@@ -246,6 +246,7 @@ ban-relative-imports = "all"
 [tool.ruff.per-file-ignores]
 # Tests can use magic values, assertions, and relative imports
 "tests/**/*" = ["PLR2004", "S101", "TID252"]
+"integrationtests/**/*" = ["PLR2004", "S101", "TID252"]
 # Tasks rely on torch lightning saving args to hparams dict
 "terratorch/tasks/*" = ["ARG002"]
 

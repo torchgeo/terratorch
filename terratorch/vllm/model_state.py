@@ -6,6 +6,7 @@ import torch.nn as nn
 from vllm.config import VllmConfig
 from vllm.multimodal.utils import group_and_batch_mm_kwargs
 from vllm.utils.torch_utils import PIN_MEMORY
+from vllm.v1.core.sched.output import NewRequestData
 from vllm.v1.worker.gpu.input_batch import InputBatch
 from vllm.v1.worker.gpu.mm.encoder_cache import EncoderCache
 from vllm.v1.worker.gpu.model_states.default import DefaultModelState
@@ -34,11 +35,28 @@ class TerratorchModelState(DefaultModelState):
         # input_definition describes each named tensor input (name → shape).
         pretrained_cfg = vllm_config.model_config.hf_config.to_dict()["pretrained_cfg"]
         self.input_definition = InputDefinition(**pretrained_cfg["input"])
+        # req_id -> [(modality, MultiModalKwargsItem)] captured at request add time.
+        self._req_mm_kwargs: dict[str, list] = {}
+
+    def add_request(self, req_index: int, new_req_data: NewRequestData) -> None:
+        super().add_request(req_index, new_req_data)
+        # Terratorch placeholders have zero length, so the scheduler considers
+        # them already consumed and clears the data held by the encoder cache
+        # before prepare_inputs() runs. Keep our own reference to the tensors.
+        self._req_mm_kwargs[new_req_data.req_id] = [
+            (feature.modality, feature.data)
+            for feature in new_req_data.mm_features
+            if feature.data is not None
+        ]
+
+    def remove_request(self, req_id: str) -> None:
+        super().remove_request(req_id)
+        self._req_mm_kwargs.pop(req_id, None)
 
     def prepare_inputs(
         self, input_batch: InputBatch, req_states: RequestState
     ) -> dict:
-        """Return raw mm tensors extracted from cached request features.
+        """Return raw mm tensors captured when the requests were added.
 
         Falls back to dummy tensors when requests carry no mm data (e.g.
         during the kernel-warmup pass, which builds NewRequestData with
@@ -47,11 +65,7 @@ class TerratorchModelState(DefaultModelState):
         # Collect (modality, MultiModalKwargsItem) pairs for requests in batch.
         mm_kwargs_list = []
         for req_id in input_batch.req_ids:
-            if self.encoder_cache is None:
-                break
-            for feature in self.encoder_cache.mm_features.get(req_id, []):
-                if feature.data is not None:
-                    mm_kwargs_list.append((feature.modality, feature.data))
+            mm_kwargs_list.extend(self._req_mm_kwargs.get(req_id, []))
 
         if mm_kwargs_list:
             combined: dict = {}
