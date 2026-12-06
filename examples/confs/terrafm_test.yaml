@@ -1,0 +1,98 @@
+# Example configuration for fine-tuning TerraFM on Sentinel-2 (L1C) imagery.
+seed_everything: 42
+
+data:
+  class_path: terratorch.datamodules.GenericNonGeoSegmentationDataModule
+  init_args:
+    batch_size: 4
+    num_workers: 8
+    train_data_root: <path_to_train_images>
+    train_label_data_root: <path_to_train_labels>
+    val_data_root: <path_to_val_images>
+    val_label_data_root: <path_to_val_labels>
+    test_data_root: <path_to_test_images>
+    test_label_data_root: <path_to_test_labels>
+    predict_data_root: <path_to_predict_images>
+    img_grep: "*.tif"
+    label_grep: "*.tif"
+    dataset_bands:
+      - B01
+      - B02
+      - B03
+      - B04
+      - B05
+      - B06
+      - B07
+      - B08
+      - B8A
+      - B09
+      - B11
+      - B12
+    # No `means`/`stds` here: the datamodule would z-score again after MinMaxNormalize.
+    train_transform:
+      # TerraFM Sentinel-2 L1C pretraining statistics (use the L2A ones with backbone_is_l2a: true)
+      - class_path: terratorch.datasets.transforms.MinMaxNormalize
+        init_args:
+          means: &terrafm_means [2153.94, 1937.191, 1885.8236, 1906.7263, 2096.8369, 2692.8083, 3015.8569, 2930.3957, 3243.99, 1389.849, 2915.8289, 2186.0514]
+          stds: &terrafm_stds [581.6321, 619.9756, 714.7784, 1018.3657, 1021.4312, 1116.4055, 1265.8559, 1234.6123, 1374.9582, 608.362, 1547.9093, 1336.0316]
+          scale: 2.0
+          channel_axis: -1
+      - class_path: albumentations.pytorch.transforms.ToTensorV2
+    val_transform:
+      - class_path: terratorch.datasets.transforms.MinMaxNormalize
+        init_args:
+          means: *terrafm_means
+          stds: *terrafm_stds
+          scale: 2.0
+          channel_axis: -1
+      - class_path: albumentations.pytorch.transforms.ToTensorV2
+    test_transform:
+      - class_path: terratorch.datasets.transforms.MinMaxNormalize
+        init_args:
+          means: *terrafm_means
+          stds: *terrafm_stds
+          scale: 2.0
+          channel_axis: -1
+      - class_path: albumentations.pytorch.transforms.ToTensorV2
+    predict_transform:
+      - class_path: terratorch.datasets.transforms.MinMaxNormalize
+        init_args:
+          means: *terrafm_means
+          stds: *terrafm_stds
+          scale: 2.0
+          channel_axis: -1
+      - class_path: albumentations.pytorch.transforms.ToTensorV2
+    drop_last: false
+    pin_memory: true
+    num_classes: 2
+
+
+model:
+  class_path: terratorch.tasks.SemanticSegmentationTask
+  init_args:
+    model_factory: EncoderDecoderFactory
+    model_args:
+      backbone: terrafm_base
+      backbone_is_l2a: false
+      backbone_pretrained: false
+      backbone_bands:
+        - B01
+        - B02
+        - B03
+        - B04
+        - B05
+        - B06
+        - B07
+        - B08
+        - B8A
+        - B09
+        - B11
+        - B12
+      decoder: UNetDecoder
+      decoder_channels: [256, 128, 64, 32]
+      head_channel_list: [32]
+      num_classes: 2
+    loss: cross_entropy
+    ignore_index: 255
+    freeze_backbone: false
+    freeze_decoder: false

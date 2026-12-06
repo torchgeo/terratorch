@@ -254,3 +254,84 @@ def test_heliofm(model_name):
         assert x_hat.shape == (B, C, H, W)
     else:
         assert x_hat.shape == (B, 1, H, W)
+
+
+@pytest.mark.parametrize(
+    ("model_name", "embed_dim", "default_indices"),
+    [("terrafm_base", 768, (3, 5, 7, 11)), ("terrafm_large", 1024, (5, 11, 17, 23))],
+)
+def test_terrafm_default_returns_feature_maps(model_name, embed_dim, default_indices):
+    backbone = BACKBONE_REGISTRY.build(model_name, pretrained=False)
+    assert backbone.out_indices == default_indices
+    assert backbone.out_channels == [embed_dim] * len(default_indices)
+
+    with torch.no_grad():
+        features = backbone(torch.rand(2, 12, 224, 224))
+
+    assert len(features) == len(default_indices)
+    for feature in features:
+        assert feature.shape == (2, embed_dim, 14, 14)
+    gc.collect()
+
+
+@pytest.mark.parametrize("out_indices", [(0,), (2, 4, 6)])
+def test_terrafm_out_indices(out_indices):
+    backbone = BACKBONE_REGISTRY.build("terrafm_base", pretrained=False, out_indices=out_indices)
+    assert backbone.out_indices == out_indices
+
+    with torch.no_grad():
+        features = backbone(torch.rand(1, 12, 224, 224))
+
+    assert [tuple(f.shape) for f in features] == [(1, 768, 14, 14)] * len(out_indices)
+
+
+@pytest.mark.parametrize(("height", "width"), [(96, 224), (224, 96), (64, 64)])
+def test_terrafm_non_square_and_resized_inputs(height, width):
+    backbone = BACKBONE_REGISTRY.build("terrafm_base", pretrained=False, out_indices=(11,))
+
+    with torch.no_grad():
+        (feature,) = backbone(torch.rand(1, 12, height, width))
+
+    assert feature.shape == (1, 768, height // 16, width // 16)
+
+
+def test_terrafm_sentinel1_input():
+    backbone = BACKBONE_REGISTRY.build("terrafm_base", pretrained=False, out_indices=(11,))
+
+    with torch.no_grad():
+        (feature,) = backbone(torch.rand(1, 2, 224, 224))
+
+    assert feature.shape == (1, 768, 14, 14)
+
+
+def test_terrafm_l1c_and_l2a_stems_differ():
+    backbone = BACKBONE_REGISTRY.build("terrafm_base", pretrained=False, is_l2a=False, out_indices=(11,))
+    assert backbone.default_is_l2a is False
+    torch.nn.init.normal_(backbone.model.patch_embed.conv2d_s2_l2a.weight)
+    x = torch.rand(1, 12, 224, 224)
+
+    with torch.no_grad():
+        (l1c,) = backbone(x)
+        (l1c_explicit,) = backbone(x, is_l2a=False)
+        (l2a,) = backbone(x, is_l2a=True)
+
+    assert torch.equal(l1c, l1c_explicit)
+    assert not torch.allclose(l1c, l2a)
+
+
+def test_terrafm_checkpoint_roundtrip(tmp_path):
+    source = BACKBONE_REGISTRY.build("terrafm_base", pretrained=False, out_indices=(11,)).eval()
+    ckpt_path = tmp_path / "terrafm_base.pth"
+    torch.save(source.model.state_dict(), ckpt_path)
+
+    loaded = BACKBONE_REGISTRY.build("terrafm_base", pretrained=True, ckpt_path=str(ckpt_path), out_indices=(11,))
+    loaded.eval()
+    x = torch.rand(1, 12, 224, 224)
+
+    with torch.no_grad():
+        assert torch.equal(source(x)[0], loaded(x)[0])
+
+
+def test_terrafm_pretrained_requires_ckpt_path():
+    with pytest.raises(ValueError, match="ckpt_path"):
+        BACKBONE_REGISTRY.build("terrafm_base", pretrained=True)
