@@ -23,13 +23,19 @@ def _skip_token_validation_for_terratorch_renderer(logger):
     logger.info("Disabled token id validation for the Terratorch renderer")
 
 def _ensure_nonzero_vocab_size(logger):
-    """Report a vocab size of at least 1 for Terratorch models.
+    """Report a vocab size of at least 2 for Terratorch models.
 
     Terratorch models have no vocabulary, so vLLM derives a vocab size of 0 from
     their config. Model Runner V2 (the only runner in vLLM >= 0.34) uses the vocab
     size as a divisor/modulus during KV cache setup and warmup, which fails with
-    "ZeroDivisionError: integer division or modulo by zero". Token ids are
-    meaningless for these models, so a vocab size of 1 is harmless.
+    "ZeroDivisionError: integer division or modulo by zero". However, vLLM's own
+    Terratorch renderer and multimodal processor attach a hard-coded dummy token
+    id of 1 to every request (parse_dec_only_prompt([1])), and warmup fills
+    input ids with random_(0, vocab_size). A floor of 1 therefore passes warmup
+    (id 0 is in range) but makes every real request carry an out-of-range token
+    id, which triggers a CUDA device-side assert inside the engine on the first
+    request. A floor of 2 keeps the dummy id in range everywhere the vocab size
+    is used as a bound.
     """
     try:
         from vllm.transformers_utils.model_arch_config_convertor import (
@@ -43,11 +49,11 @@ def _ensure_nonzero_vocab_size(logger):
         return
 
     def get_vocab_size(self) -> int:
-        return max(1, original(self))
+        return max(2, original(self))
 
     get_vocab_size._terratorch_patched = True
     TerratorchModelArchConfigConvertor.get_vocab_size = get_vocab_size
-    logger.info("Terratorch: reporting a minimum vocab size of 1 for Terratorch models")
+    logger.info("Terratorch: reporting a minimum vocab size of 2 for Terratorch models")
 
 
 def register_terratorch_fix():

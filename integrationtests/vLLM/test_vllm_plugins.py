@@ -124,7 +124,7 @@ def test_terratorch_model_state_dummy_inputs_fallback(mock_vllm_config):
 
 
 def test_ensure_nonzero_vocab_size():
-    """Test that _ensure_nonzero_vocab_size patches get_vocab_size to return >= 1."""
+    """Test that _ensure_nonzero_vocab_size patches get_vocab_size to return >= 2."""
     logger = MagicMock()
 
     try:
@@ -135,11 +135,13 @@ def test_ensure_nonzero_vocab_size():
 
     _ensure_nonzero_vocab_size(logger)
 
-    # When no text config exists or vocab_size is 0, patched get_vocab_size returns 1
+    # When no text config exists or vocab_size is 0, patched get_vocab_size
+    # returns 2: vLLM's Terratorch renderer/processor attach a hard-coded dummy
+    # token id of 1 to every request, so the floor must keep that id in range.
     convertor_zero = MagicMock()
     convertor_zero.hf_text_config = None
     vocab_size = convertor_cls.get_vocab_size(convertor_zero)
-    assert vocab_size == 1
+    assert vocab_size == 2
 
     # When a positive vocab size is defined, it is preserved
     convertor_pos = MagicMock()
@@ -149,7 +151,7 @@ def test_ensure_nonzero_vocab_size():
 
     # Calling it again should be idempotent
     _ensure_nonzero_vocab_size(logger)
-    assert convertor_cls.get_vocab_size(convertor_zero) == 1
+    assert convertor_cls.get_vocab_size(convertor_zero) == 2
 
 
 def test_allow_plugin_pooling_task():
