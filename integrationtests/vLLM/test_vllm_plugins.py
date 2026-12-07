@@ -18,7 +18,10 @@ from terratorch.vllm.plugins.general import (
     _ensure_nonzero_vocab_size,
     register_terratorch_fix,
 )
-from terratorch.vllm.plugins.general.terratorch import _allow_plugin_pooling_task
+from terratorch.vllm.plugins.general.terratorch import (
+    _allow_plugin_pooling_task,
+    _skip_flashinfer_autotune,
+)
 
 
 @pytest.fixture
@@ -171,6 +174,25 @@ def test_allow_plugin_pooling_task():
             # Not all versions of vLLM have bot h a cpu and GPU pooling runner.
             # We don't perform this check unless there is the required pooling runner.
             pass
+
+
+def test_skip_flashinfer_autotune():
+    """Test that _skip_flashinfer_autotune turns flashinfer_autotune into a no-op."""
+    try:
+        kernel_warmup = importlib.import_module(
+            "vllm.model_executor.warmup.kernel_warmup"
+        )
+    except ImportError:
+        pytest.skip("kernel_warmup not available in this vLLM version")
+
+    _skip_flashinfer_autotune()
+
+    # The patched function must accept a runner and do nothing with it.
+    assert kernel_warmup.flashinfer_autotune(MagicMock()) is None
+
+    # Calling it again should be idempotent
+    _skip_flashinfer_autotune()
+    assert kernel_warmup.flashinfer_autotune(MagicMock()) is None
 
 
 def test_register_terratorch_fix_v2_runner_default():
