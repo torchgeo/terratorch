@@ -166,6 +166,8 @@ def test_allow_plugin_pooling_task():
             if supported is not None:
                 assert "plugin" in supported
         except ImportError:
+            # Not all versions of vLLM have bot h a cpu and GPU pooling runner.
+            # We don't perform this check unless there is the required pooling runner.
             pass
 
 
