@@ -95,14 +95,16 @@ class PipelineCond(DiffusionPipeline):
         timesteps = self.scheduler.config.num_train_timesteps if timesteps is None else timesteps
         batch_size, _, _, _ = cond.shape
 
-        # Sample gaussian noise to begin loop
+        # Keep the diffusion state in FP32 and cast each model input below.
         image_size = self.model.sample_size if image_size is None else image_size
         image_size = to_2tuple(image_size)
         image = torch.randn(
             (batch_size, self.n_channels, image_size[0], image_size[1]),
             generator=generator,
+            dtype=torch.float32,
         )
         image = image.to(self.model.device)
+        cond = cond.to(device=self.model.device, dtype=self.model.dtype)
 
         do_cfg = callable(guidance_scale) or guidance_scale > 1.0
 
@@ -114,10 +116,11 @@ class PipelineCond(DiffusionPipeline):
 
         for t in self.scheduler.timesteps:
             # 1. Predict noise model_output
-            model_output = self.model(image, t, cond, orig_res=orig_res, **kwargs)
+            sample = image.to(dtype=self.model.dtype)
+            model_output = self.model(sample, t, cond, orig_res=orig_res, **kwargs)
 
             if do_cfg:
-                model_output_uncond = self.model(image, t, cond, unconditional=True, **kwargs)
+                model_output_uncond = self.model(sample, t, cond, unconditional=True, **kwargs)
 
                 if callable(guidance_scale):
                     guidance_scale_value = guidance_scale(t / self.scheduler.config.num_train_timesteps)
@@ -139,4 +142,4 @@ class PipelineCond(DiffusionPipeline):
         if verbose:
             pbar.close()
 
-        return image
+        return image.to(dtype=self.model.dtype)

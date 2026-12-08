@@ -659,7 +659,8 @@ class UNetModel(ModelMixin, ConfigMixin):
             timesteps = th.tensor([timesteps], dtype=th.long, device=x.device)
         elif th.is_tensor(timesteps) and len(timesteps.shape) == 0:
             timesteps = timesteps[None].to(x.device)
-        emb = self.time_embed(timestep_embedding(timesteps, self.model_channels))
+        emb = timestep_embedding(timesteps, self.model_channels)
+        emb = self.time_embed(emb.to(dtype=self.time_embed[0].weight.dtype))
 
         hs = []
 

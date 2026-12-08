@@ -159,9 +159,10 @@ class TerraMindGeneration(nn.Module):
                     np.array(pretraining_mean[self.mod_name_mapping[mod]], dtype=float) + o
                 )
 
+        stats_dtype = torch.promote_types(torch.get_default_dtype(), torch.float32)
         self.pretraining_mean = (
             {
-                mod: torch.tensor(mean, dtype=torch.get_default_dtype())[None, :, None, None]
+                mod: torch.tensor(mean, dtype=stats_dtype)[None, :, None, None]
                 for mod, mean in pretraining_mean.items()
             }
             if pretraining_mean
@@ -169,7 +170,7 @@ class TerraMindGeneration(nn.Module):
         )
         self.pretraining_std = (
             {
-                mod: torch.tensor(std, dtype=torch.get_default_dtype())[None, :, None, None]
+                mod: torch.tensor(std, dtype=stats_dtype)[None, :, None, None]
                 for mod, std in pretraining_std.items()
             }
             if pretraining_std
@@ -204,15 +205,6 @@ class TerraMindGeneration(nn.Module):
             output_modalities=list(self.decoder_embeddings.keys()),
             pretrained=pretrained,
         )
-
-    def to(self, device):
-        super().to(device)
-        # Move standardization values to device
-        for mod, mean in self.pretraining_mean.items():
-            self.pretraining_mean[mod] = mean.to(device)
-        for mod, std in self.pretraining_std.items():
-            self.pretraining_std[mod] = std.to(device)
-        return self
 
     def forward(
         self,
@@ -261,10 +253,12 @@ class TerraMindGeneration(nn.Module):
         standardize = standardize if standardize is not None else self.standardize
         if standardize:
             for mod, value in d.items():
-                if self.mod_name_mapping[mod] in self.pretraining_mean:
-                    d[mod] = (value - self.pretraining_mean[self.mod_name_mapping[mod]]) / self.pretraining_std[
-                        self.mod_name_mapping[mod]
-                    ]
+                name = self.mod_name_mapping[mod]
+                if name in self.pretraining_mean:
+                    dtype = value.dtype if value.is_floating_point() else self.pretraining_mean[name].dtype
+                    mean = self.pretraining_mean[name].to(device=value.device, dtype=dtype)
+                    std = self.pretraining_std[name].to(device=value.device, dtype=dtype)
+                    d[mod] = (value - mean) / std
 
         # Define the initial input
         input_dict = {}
@@ -370,10 +364,12 @@ class TerraMindGeneration(nn.Module):
 
         if standardize:
             for mod, value in out.items():
-                if self.mod_name_mapping[mod] in self.pretraining_mean:
-                    out[mod] = (
-                        value * self.pretraining_std[self.mod_name_mapping[mod]]
-                        + self.pretraining_mean[self.mod_name_mapping[mod]]
-                    )
+                name = self.mod_name_mapping[mod]
+                if name in self.pretraining_mean:
+                    dtype = torch.promote_types(value.dtype, self.pretraining_mean[name].dtype)
+                    mean = self.pretraining_mean[name].to(device=value.device, dtype=dtype)
+                    std = self.pretraining_std[name].to(device=value.device, dtype=dtype)
+                    destandardized = value * std + mean
+                    out[mod] = destandardized.to(value.dtype) if value.is_floating_point() else destandardized
 
         return out
