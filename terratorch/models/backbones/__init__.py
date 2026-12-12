@@ -9,6 +9,7 @@ import terratorch.models.backbones.mmearth_convnextv2
 import terratorch.models.backbones.prithvi_swin
 import terratorch.models.backbones.prithvi_vit
 import terratorch.models.backbones.scalemae
+import terratorch.models.backbones.terrafm
 import terratorch.models.backbones.terramind
 import terratorch.models.backbones.torchgeo_resnet
 import terratorch.models.backbones.torchgeo_swin_satlas

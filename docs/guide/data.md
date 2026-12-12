@@ -94,5 +94,4 @@ In case you want to use TerraTorch on your specific data, we invite you to devel
 The [transforms module](../package/transforms.md) provides a set of specialized image transformations designed to manipulate spatial, temporal, and multimodal data efficiently. 
 These transformations allow for greater flexibility when working with multi-temporal, multi-channel, and multi-modal datasets, ensuring that data can be formatted appropriately for different model architectures.
 
-
-
+For TerraFM's min/max preprocessing, `(x - (mean - 2 * std)) / (4 * std)` with TerraFM's pretraining statistics, use the `MinMaxNormalize` transform (`terratorch.datasets.transforms.MinMaxNormalize`) and do not pass `means`/`stds` to the datamodule, which would z-score the data again. See `examples/confs/terrafm_test.yaml` for a full TerraFM configuration.
