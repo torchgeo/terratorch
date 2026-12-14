@@ -19,5 +19,8 @@ overrides:
   "serialize-javascript": "7.1.3"
   "@babel/core": "7.29.13"
   "@babel/plugin-transform-modules-systemjs": "7.29.8"
+  glob: 14.0.6
+  terser: ">=5.51.4"
+  workbox-build: 7.4.1
 onlyBuiltDependencies:
   - esbuild
