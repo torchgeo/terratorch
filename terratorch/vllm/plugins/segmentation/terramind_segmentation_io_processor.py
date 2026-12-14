@@ -70,6 +70,9 @@ class TerramindSegmentationIOProcessor(IOProcessor):
             super().__init__(vllm_config, renderer)
 
         self.model_config = vllm_config.model_config.hf_config.to_dict()["pretrained_cfg"]
+        self._trust_remote_code = bool(
+            getattr(vllm_config.model_config, "trust_remote_code", False)
+        )
 
         if not "data" in self.model_config:
             raise ValueError("The model config does not contain the Terratorch datamodule configuration")
@@ -186,7 +189,9 @@ class TerramindSegmentationIOProcessor(IOProcessor):
 
             # set the datamodule data_root to where the dataset is located
             datamodule_config["init_args"]["predict_data_root"] = dataset_path
-            datamodule = generate_datamodule(datamodule_config)
+            datamodule = generate_datamodule(
+                datamodule_config, trust_remote_code=self._trust_remote_code
+            )
             datamodule.batch_size = 1
             datamodule.setup("predict")
 

@@ -91,7 +91,13 @@ class SegmentationIOProcessor(IOProcessor):
 
         self.plugin_config = PluginConfig.model_validate_json(plugin_config_string)
 
-        self.datamodule = generate_datamodule(self.model_config["data"])
+        self._trust_remote_code = bool(
+            getattr(vllm_config.model_config, "trust_remote_code", False)
+        )
+
+        self.datamodule = generate_datamodule(
+            self.model_config["data"], trust_remote_code=self._trust_remote_code
+        )
         
         # Store the augmentation template for creating per-request instances
         # This avoids shared mutable state and eliminates race conditions
