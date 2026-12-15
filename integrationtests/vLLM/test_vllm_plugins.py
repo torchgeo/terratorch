@@ -214,3 +214,36 @@ def test_register_terratorch_fix_v2_runner_default():
         with patch("importlib.util.find_spec", return_value=MagicMock()):
             register_terratorch_fix()
             assert os.environ.get("VLLM_USE_V2_MODEL_RUNNER") == "1"
+
+
+def test_generate_datamodule_rejects_untrusted_class_path():
+    """Class paths from a model config must not be imported unless allowlisted."""
+    from terratorch.vllm.plugins import generate_datamodule
+
+    with pytest.raises(PermissionError):
+        generate_datamodule({"class_path": "os.system", "init_args": {}})
+
+    with pytest.raises(PermissionError):
+        generate_datamodule(
+            {
+                "class_path": "terratorch.datamodules.GenericNonGeoSegmentationDataModule",
+                "init_args": {"train_transform": [{"class_path": "os.system"}]},
+            }
+        )
+
+
+def test_get_class_from_path_allowlist_and_trust_remote_code():
+    from terratorch.vllm.plugins import get_class_from_path
+
+    # Allowlisted prefix resolves
+    from terratorch.datamodules import GenericNonGeoSegmentationDataModule
+
+    assert (
+        get_class_from_path("terratorch.datamodules.GenericNonGeoSegmentationDataModule")
+        is GenericNonGeoSegmentationDataModule
+    )
+
+    # Non-allowlisted prefixes are refused unless trust_remote_code is set
+    with pytest.raises(PermissionError):
+        get_class_from_path("json.JSONDecoder")
+    assert get_class_from_path("json.JSONDecoder", trust_remote_code=True).__name__ == "JSONDecoder"
