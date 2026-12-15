@@ -60,7 +60,8 @@ jobs:
                      mkdocs-git-revision-date-localized-plugin timm
 
       - name: Install package (required for mkdocstrings)
-        run: pip install --only-binary=:all: -e .
+        run: |
+          pip install --only-binary=:all: -e .
 
       - name: Build package
         run: python -m build --sdist --wheel
