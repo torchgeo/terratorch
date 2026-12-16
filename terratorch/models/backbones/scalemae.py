@@ -82,7 +82,7 @@ def get_2d_sincos_pos_embed_with_resolution(embed_dim, grid_size, res, cls_token
     pos_embed: [n,grid_size*grid_size, embed_dim] or [n,1+grid_size*grid_size, embed_dim] (w/ or w/o cls_token)
     """
     # res = torch.FloatTensor(res).to(device)
-    res = res.to(device)
+    res = res.to(device=device, dtype=torch.float32)
     grid_h = torch.arange(grid_size, dtype=torch.float32, device=device)
     grid_w = torch.arange(grid_size, dtype=torch.float32, device=device)
     grid = torch.meshgrid(grid_w, grid_h, indexing="xy")  # here h goes first,direction reversed for numpy
@@ -174,7 +174,7 @@ class VisionTransformer(timm.models.vision_transformer.VisionTransformer):
 
         cls_tokens = self.cls_token.expand(B, -1, -1)  # stole cls_tokens impl from Phil Wang, thanks
         x = torch.cat((cls_tokens, x), dim=1)
-        x = x + pos_embed
+        x = x + pos_embed.to(dtype=x.dtype)
         x = self.pos_drop(x)
 
         output = []

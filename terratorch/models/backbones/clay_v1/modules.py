@@ -214,12 +214,13 @@ class Encoder(nn.Module):
                 w=grid_size,
                 dim=(self.dim - 8),
                 gsd=gsd,
+                dtype=patches.dtype,
             )
             .to(patches.device)
             .detach()
         )  # [L (D - 8)]
 
-        time_latlon = torch.hstack((time, latlon)).to(patches.device).detach()  # [B 8]
+        time_latlon = torch.hstack((time, latlon)).to(patches).detach()  # [B 8]
 
         pos_encoding = repeat(pos_encoding, "L D -> B L D", B=B)  # [B L (D - 8)]
         time_latlon = repeat(time_latlon, "B D -> B L D", L=L)  # [B L 8]
@@ -381,12 +382,13 @@ class EmbeddingEncoder(Encoder):
                 w=grid_size,
                 dim=(self.dim - 8),
                 gsd=gsd,
+                dtype=patches.dtype,
             )
             .to(patches.device)
             .detach()
         )  # [L (D - 8)]
 
-        time_latlon = torch.hstack((time, latlon)).to(patches.device).detach()  # [B 8]
+        time_latlon = torch.hstack((time, latlon)).to(patches).detach()  # [B 8]
 
         pos_encoding = repeat(pos_encoding, "L D -> B L D", B=B)  # [B L (D - 8)]
         time_latlon = repeat(time_latlon, "B D -> B L D", L=L)  # [B L 8]
@@ -509,7 +511,7 @@ class DynamicEmbedding(nn.Module):
         self.initialize_weights()
 
     def forward(self, batch, waves):
-        waves = posemb_sincos_1d(waves, self.wave_dim)
+        waves = posemb_sincos_1d(waves, self.wave_dim, dtype=self.fclayer.l1.weight.dtype)
         waves = self.fclayer(waves)
         weight, bias = self.weight_generator(waves)
 

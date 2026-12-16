@@ -36,18 +36,18 @@ def pair(t):
 
 def build_2d_sincos_posemb(h, w, embed_dim=1024, temperature=10000.0):
     """Sine-cosine positional embeddings as used in MoCo-v3"""
-    grid_w = torch.arange(w, dtype=torch.get_default_dtype())
-    grid_h = torch.arange(h, dtype=torch.get_default_dtype())
+    grid_w = torch.arange(w, dtype=torch.float32)
+    grid_h = torch.arange(h, dtype=torch.float32)
     grid_w, grid_h = torch.meshgrid(grid_w, grid_h, indexing="ij")
     assert embed_dim % 4 == 0, "Embed dimension must be divisible by 4 for 2D sin-cos position embedding"
     pos_dim = embed_dim // 4
-    omega = torch.arange(pos_dim, dtype=torch.get_default_dtype()) / pos_dim
+    omega = torch.arange(pos_dim, dtype=torch.float32) / pos_dim
     omega = 1.0 / (temperature**omega)
     out_w = torch.einsum("m,d->md", [grid_w.flatten(), omega])
     out_h = torch.einsum("m,d->md", [grid_h.flatten(), omega])
     pos_emb = torch.cat([torch.sin(out_w), torch.cos(out_w), torch.sin(out_h), torch.cos(out_h)], dim=1)[None, :, :]
     pos_emb = rearrange(pos_emb, "b (h w) d -> b d h w", h=h, w=w, d=embed_dim)
-    return pos_emb
+    return pos_emb.to(dtype=torch.get_default_dtype())
 
 
 def _no_grad_trunc_normal_(tensor, mean, std, a, b):
@@ -522,13 +522,13 @@ class ViTEncoder(nn.Module):
                 x = (
                     F.one_hot(x.to(torch.long), num_classes=self.in_channels)
                     .permute(0, 3, 1, 2)
-                    .to(torch.get_default_dtype())
+                    .to(dtype=self.proj.weight.dtype)
                 )
             elif len(x.shape) == 4 and x.shape[1] == 1:
                 x = (
                     F.one_hot(x.to(torch.long).squeeze(1), num_classes=self.in_channels)
                     .permute(0, 3, 1, 2)
-                    .to(torch.get_default_dtype())
+                    .to(dtype=self.proj.weight.dtype)
                 )
             else:
                 raise ValueError(
@@ -562,7 +562,8 @@ class ViTEncoder(nn.Module):
 
         if hasattr(self, "post_mlp"):
             with autocast("cuda", enabled=False):
-                x = x.float() + self.post_mlp(self.norm_mlp(x.float()))
+                x = x.to(dtype=self.post_mlp.fc1.weight.dtype)
+                x = x + self.post_mlp(self.norm_mlp(x))
             out[-1] = x
 
         # Reshape into 2D grid

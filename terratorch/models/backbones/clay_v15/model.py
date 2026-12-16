@@ -73,12 +73,13 @@ class Encoder(nn.Module):
                 w=grid_size,
                 dim=(self.dim - 8),
                 gsd=gsd,
+                dtype=patches.dtype,
             )
             .to(patches.device)
             .detach()
         )  # [L (D - 8)]
 
-        time_latlon = torch.hstack((time, latlon)).to(patches.device).detach()  # [B 8]
+        time_latlon = torch.hstack((time, latlon)).to(patches).detach()  # [B 8]
 
         pos_encoding = repeat(pos_encoding, "L D -> B L D", B=B)  # [B L (D - 8)]
         time_latlon = repeat(time_latlon, "B D -> B L D", L=L)  # [B L 8]
@@ -248,11 +249,13 @@ class Decoder(nn.Module):
         )  # [B 1 D], [B L:(1 - mask_ratio) D]
 
         pos_encoding = (
-            posemb_sincos_2d_with_gsd(h=grid_size, w=grid_size, dim=(self.dim - 8), gsd=gsd)
+            posemb_sincos_2d_with_gsd(
+                h=grid_size, w=grid_size, dim=(self.dim - 8), gsd=gsd, dtype=unmasked_patches.dtype
+            )
             .to(unmasked_patches.device)
             .detach()
         )  # [L D]
-        time_latlon = torch.hstack((time, latlon)).to(unmasked_patches.device).detach()  # [B 8]
+        time_latlon = torch.hstack((time, latlon)).to(unmasked_patches).detach()  # [B 8]
 
         pos_encoding = repeat(pos_encoding, "L D -> B L D", B=B)  # [B L (D - 8)]
         time_latlon = repeat(time_latlon, "B D -> B L D", L=L)  # [B L 8]
@@ -272,9 +275,9 @@ class Decoder(nn.Module):
         )  # [B GL:(1 - masked_ratio) D] + [B GL:(1 - mask_ratio) D]
 
         # Concatenate the masked & unmasked patches
-        decoder_patches = torch.zeros((B, self.num_patches, self.dim), device=unmasked_patches.device)  # [B L D]
+        decoder_patches = unmasked_patches.new_zeros((B, self.num_patches, self.dim))  # [B L D]
         decoder_patches[batch_indices, unmasked_indices, :] = unmasked_patches  # [B L:(1 - mask_ratio) D])
-        decoder_patches[batch_indices, masked_indices, :] = masked_patches  # [B L:mask_ratio D])
+        decoder_patches[batch_indices, masked_indices, :] = masked_patches.to(decoder_patches.dtype)
 
         decoder_patches = torch.cat((cls_tokens, decoder_patches), dim=1)  # [B (1 + L) D]
 

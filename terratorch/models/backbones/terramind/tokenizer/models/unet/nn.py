@@ -36,7 +36,8 @@ class SiLU(nn.Module):
 
 class GroupNorm32(nn.GroupNorm):
     def forward(self, x):
-        return super().forward(x.float()).type(x.dtype)
+        dtype = self.weight.dtype if self.weight is not None else th.float32
+        return super().forward(x.to(dtype=dtype)).to(dtype=x.dtype)
 
 
 def conv_nd(dims, *args, **kwargs):

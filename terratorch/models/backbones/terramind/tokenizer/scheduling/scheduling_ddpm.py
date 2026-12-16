@@ -115,27 +115,25 @@ class DDPMScheduler(SchedulerMixin, ConfigMixin):
         sample_max_value: float = 1.0,
         zero_terminal_snr: bool = True,
     ):
+        dtype = torch.promote_types(torch.float32, torch.get_default_dtype())
         if "shifted_cosine:" in beta_schedule:
             # Syntax is "shifted_cosine:{noise_shift}"
             noise_shift = float(beta_schedule.split(":")[1])
             self.alphas_cumprod = scaled_cosine_alphas(num_train_timesteps, noise_shift)
         else:
             if trained_betas is not None:
-                self.betas = torch.tensor(trained_betas, dtype=torch.get_default_dtype())
+                self.betas = torch.tensor(trained_betas, dtype=dtype)
             elif beta_schedule == "linear":
-                self.betas = torch.linspace(beta_start, beta_end, num_train_timesteps, dtype=torch.get_default_dtype())
+                self.betas = torch.linspace(beta_start, beta_end, num_train_timesteps, dtype=dtype)
             elif beta_schedule == "scaled_linear":
                 # this schedule is very specific to the latent diffusion model.
-                self.betas = (
-                    torch.linspace(beta_start**0.5, beta_end**0.5, num_train_timesteps, dtype=torch.get_default_dtype())
-                    ** 2
-                )
+                self.betas = torch.linspace(beta_start**0.5, beta_end**0.5, num_train_timesteps, dtype=dtype) ** 2
             elif beta_schedule == "squaredcos_cap_v2":
                 # Glide cosine schedule
                 self.betas = betas_for_alpha_bar(num_train_timesteps)
             elif beta_schedule == "sigmoid":
                 # GeoDiff sigmoid schedule
-                betas = torch.linspace(-6, 6, num_train_timesteps)
+                betas = torch.linspace(-6, 6, num_train_timesteps, dtype=dtype)
                 self.betas = torch.sigmoid(betas) * (beta_end - beta_start) + beta_start
             else:
                 raise NotImplementedError(f"{beta_schedule} does is not implemented for {self.__class__}")
@@ -146,7 +144,7 @@ class DDPMScheduler(SchedulerMixin, ConfigMixin):
             self.alphas = 1.0 - self.betas
             self.alphas_cumprod = torch.cumprod(self.alphas, dim=0)
 
-        self.one = torch.tensor(1.0)
+        self.one = self.alphas_cumprod.new_tensor(1.0)
 
         # standard deviation of the initial noise distribution
         self.init_noise_sigma = 1.0

@@ -80,7 +80,7 @@ def betas_for_alpha_bar(num_diffusion_timesteps: int, max_beta: float = 0.999) -
         t1 = i / num_diffusion_timesteps
         t2 = (i + 1) / num_diffusion_timesteps
         betas.append(min(1 - alpha_bar(t2) / alpha_bar(t1), max_beta))
-    return torch.tensor(betas, dtype=torch.get_default_dtype())
+    return torch.tensor(betas, dtype=torch.promote_types(torch.float32, torch.get_default_dtype()))
 
 
 def scaled_cosine_alphas(num_diffusion_timesteps: int, noise_shift: float = 1.0) -> torch.Tensor:
@@ -101,7 +101,8 @@ def scaled_cosine_alphas(num_diffusion_timesteps: int, noise_shift: float = 1.0)
     Returns:
         The alphas_cumprod used by the diffusion noise scheduler
     """
-    t = torch.linspace(0, 1, num_diffusion_timesteps).to(torch.float64)
+    dtype = torch.promote_types(torch.float32, torch.get_default_dtype())
+    t = torch.linspace(0, 1, num_diffusion_timesteps, dtype=dtype).to(torch.float64)
     log_snr = -2 * (torch.tan(torch.pi * t / 2).log() + np.log(noise_shift))
     log_snr = log_snr.clamp(-15, 15).float()
     alphas_cumprod = log_snr.sigmoid()
