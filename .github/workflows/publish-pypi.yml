@@ -61,7 +61,9 @@ jobs:
 
       - name: Install package (required for mkdocstrings)
         run: |
-          pip install --only-binary=:all: -e .
+          # antlr4-python3-runtime (required by hydra-core) is sdist-only;
+          # allow that single package to build, everything else must be a wheel.
+          pip install --only-binary=:all: --no-binary=antlr4-python3-runtime -e .
 
       - name: Build package
         run: python -m build --sdist --wheel
