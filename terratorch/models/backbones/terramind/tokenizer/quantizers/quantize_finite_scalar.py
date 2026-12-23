@@ -55,7 +55,8 @@ class FiniteScalarQuantizer(nn.Module):
         d = self._levels - 1
         number = round_ste(F.sigmoid(latent) * d)
         code = number / d
-        indice = (number * self._basis).sum(dim=-1).to(torch.int)
+        # Reduced-precision floats cannot represent every codebook index.
+        indice = (number.to(self._basis.dtype) * self._basis).sum(dim=-1).to(torch.int)
 
         return code, indice
 
@@ -70,7 +71,7 @@ class FiniteScalarQuantizer(nn.Module):
     def indices_to_embedding(self, indices):
         B, H, W = indices.shape
         indices = rearrange(indices, "b h w -> b (h w)")
-        embeddings = self.indice_to_code(indices)
+        embeddings = self.indice_to_code(indices).to(dtype=self.codebook.dtype)
         embeddings = rearrange(embeddings, "b (h w) c -> b c h w", h=H)
         return embeddings
 

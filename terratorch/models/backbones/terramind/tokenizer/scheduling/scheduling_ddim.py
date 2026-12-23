@@ -122,21 +122,20 @@ class DDIMScheduler(SchedulerMixin, ConfigMixin):
         sample_max_value: float = 1.0,
         zero_terminal_snr: bool = True,
     ):
+        # Near zero terminal SNR, squared cumulative alphas can underflow in FP16.
+        dtype = torch.promote_types(torch.float32, torch.get_default_dtype())
         if "shifted_cosine:" in beta_schedule:
             # Syntax is "shifted_cosine:{noise_shift}"
             noise_shift = float(beta_schedule.split(":")[1])
             self.alphas_cumprod = scaled_cosine_alphas(num_train_timesteps, noise_shift)
         else:
             if trained_betas is not None:
-                self.betas = torch.tensor(trained_betas, dtype=torch.get_default_dtype())
+                self.betas = torch.tensor(trained_betas, dtype=dtype)
             elif beta_schedule == "linear":
-                self.betas = torch.linspace(beta_start, beta_end, num_train_timesteps, dtype=torch.get_default_dtype())
+                self.betas = torch.linspace(beta_start, beta_end, num_train_timesteps, dtype=dtype)
             elif beta_schedule == "scaled_linear":
                 # this schedule is very specific to the latent diffusion model.
-                self.betas = (
-                    torch.linspace(beta_start**0.5, beta_end**0.5, num_train_timesteps, dtype=torch.get_default_dtype())
-                    ** 2
-                )
+                self.betas = torch.linspace(beta_start**0.5, beta_end**0.5, num_train_timesteps, dtype=dtype) ** 2
             elif beta_schedule == "squaredcos_cap_v2":
                 # Glide cosine schedule
                 self.betas = betas_for_alpha_bar(num_train_timesteps)
@@ -153,7 +152,7 @@ class DDIMScheduler(SchedulerMixin, ConfigMixin):
         # For the final step, there is no previous alphas_cumprod because we are already at 0
         # `set_alpha_to_one` decides whether we set this parameter simply to one or
         # whether we use the final alpha of the "non-previous" one.
-        self.final_alpha_cumprod = torch.tensor(1.0) if set_alpha_to_one else self.alphas_cumprod[0]
+        self.final_alpha_cumprod = self.alphas_cumprod.new_tensor(1.0) if set_alpha_to_one else self.alphas_cumprod[0]
 
         # standard deviation of the initial noise distribution
         self.init_noise_sigma = 1.0

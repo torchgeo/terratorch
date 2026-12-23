@@ -91,7 +91,7 @@ class DynamicEmbedding(nn.Module):
         self.initialize_weights()
 
     def forward(self, batch, waves):
-        waves = posemb_sincos_1d(waves, self.wave_dim)
+        waves = posemb_sincos_1d(waves, self.wave_dim, dtype=self.fclayer.l1.weight.dtype)
         waves = waves.to(batch.device)
         waves = self.fclayer(waves)
         weight, bias = self.weight_generator(waves)
