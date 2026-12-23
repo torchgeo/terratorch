@@ -1297,3 +1297,56 @@ class TestHelioFMDataset:
             assert batch[0]["ts"].shape == (len(channels), n_input_timestamps, 256, 256), (
                 "Shape for Helio inputs isn't the expected."
             )
+
+
+class _MaliciousPickle:
+    def __init__(self, path: str):
+        self.path = path
+
+    def __reduce__(self):
+        return (open, (self.path, "w"))
+
+
+def test_load_geobench_label(tmp_path):
+    import datetime as dt
+
+    import affine
+
+    from terratorch.datasets.utils import load_geobench_label
+    from terratorch.utils import restricted_pickle_load
+
+    h5_path = tmp_path / "sample.hdf5"
+    meta = {
+        "label": 3,
+        "transform": affine.Affine(10.0, 0.0, 100.0, 0.0, -10.0, 200.0),
+        "date": dt.date(2023, 6, 1),
+        "dtype": np.dtype("float32"),
+        "scalar": np.float32(0.5),
+    }
+    with h5py.File(h5_path, "w") as f:
+        f.attrs["pickle"] = repr(pickle.dumps(meta))
+    with h5py.File(h5_path, "r") as f:
+        assert load_geobench_label(f) == 3
+
+    geobench_obj = b"\x80\x04}\x94(\x8c\x05label\x94K\x05\x8c\x06sample\x94cgeobench.dataset\nBandInfo\n\x94)\x81\x94u."
+    with h5py.File(h5_path, "w") as f:
+        f.attrs["pickle"] = repr(geobench_obj)
+    with h5py.File(h5_path, "r") as f:
+        assert load_geobench_label(f) == 5
+
+    marker = tmp_path / "pwned"
+    spoofed = b"\x80\x04cgeobench.dataset_evil\nExploit\n)R."
+    for payload, error in [
+        (pickle.dumps({"label": 1, "evil": _MaliciousPickle(str(marker))}), pickle.UnpicklingError),
+        (spoofed, pickle.UnpicklingError),
+        (pickle.dumps(["not", "a", "dict"]), ValueError),
+        (pickle.dumps({"label": "bad"}), ValueError),
+    ]:
+        with h5py.File(h5_path, "w") as f:
+            f.attrs["pickle"] = repr(payload)
+        with h5py.File(h5_path, "r") as f, pytest.raises(error):
+            load_geobench_label(f)
+    assert not marker.exists()
+
+    with pytest.raises(pickle.UnpicklingError):
+        restricted_pickle_load(pickle.dumps(dt.date(2023, 6, 1)))
