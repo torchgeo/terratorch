@@ -1,6 +1,9 @@
+import io
 import math
+import pickle
 from collections import Counter
-from typing import Dict, Union
+from collections.abc import Collection
+from typing import Any, BinaryIO, Dict, Union
 from urllib.parse import unquote, urlparse
 
 import numpy as np
@@ -32,6 +35,49 @@ def parse_hf_url(url: str) -> tuple[str, str | None, str]:
     if len(parts) > 1:
         return repo_id, unquote(parts[0]), "/".join(parts[1:])
     return repo_id, None, parts[0] if parts else ""
+
+
+class _Ignored:
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def __setstate__(self, state):
+        pass
+
+
+class _RestrictedUnpickler(pickle.Unpickler):
+    """Unpickler restricted to plain data and optional allowlisted globals.
+
+    Follows the approach recommended in the official pickle docs:
+    https://docs.python.org/3/library/pickle.html#restricting-globals
+    """
+
+    def __init__(
+        self,
+        file: BinaryIO,
+        allowed_globals: Collection[tuple[str, str]] = (),
+        allowed_modules: Collection[str] = (),
+    ):
+        super().__init__(file)
+        self._allowed_globals = frozenset(allowed_globals)
+        self._allowed_modules = frozenset(allowed_modules)
+
+    def find_class(self, module: str, name: str):
+        if module in self._allowed_modules or (module, name) in self._allowed_globals:
+            return _Ignored
+        msg = f"Forbidden global '{module}.{name}'."
+        raise pickle.UnpicklingError(msg)
+
+
+def restricted_pickle_load(
+    source: BinaryIO | bytes | bytearray,
+    *,
+    allowed_globals: Collection[tuple[str, str]] = (),
+    allowed_modules: Collection[str] = (),
+) -> Any:
+    """Safely unpickle plain data, resolving allowlisted globals to an inert placeholder."""
+    stream: BinaryIO = io.BytesIO(source) if isinstance(source, bytes | bytearray) else source
+    return _RestrictedUnpickler(stream, allowed_globals=allowed_globals, allowed_modules=allowed_modules).load()
 
 
 # Special Exception to handle cases in which the model is missing from the
